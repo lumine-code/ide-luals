@@ -2,9 +2,7 @@ const fs = require("node:fs");
 const { Point } = require("lumine");
 const { createProject, removeProject, position } = require("./helpers/project");
 const { sameUri } = require("./helpers/exercise-server");
-const serverPath =
-  process.env.LUALS_PATH || require("./helpers/server-resolver").findOnPath("lua-language-server");
-const liveSuite = serverPath ? describe : () => {};
+const { findOnPath } = require("./helpers/server-resolver");
 const until = async (check, label) => {
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline) {
@@ -15,16 +13,18 @@ const until = async (check, label) => {
   throw new Error(`${label} timed out`);
 };
 
-liveSuite("ide-luals actual editor routing", () => {
-  let fixture, editors, service, paths, published, subscription, timeout;
-  beforeAll(() => {
+describe("ide-luals actual editor routing", () => {
+  let serverPath, fixture, editors, service, paths, published, subscription, timeout;
+  beforeAll(async () => {
     timeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
     jasmine.DEFAULT_TIMEOUT_INTERVAL = 60000;
+    serverPath = process.env.LUALS_PATH || (await findOnPath("lua-language-server"));
   });
   afterAll(() => {
     jasmine.DEFAULT_TIMEOUT_INTERVAL = timeout;
   });
   beforeEach(async () => {
+    if (!serverPath) pending("LuaLS is not available.");
     jasmine.useRealClock();
     fixture = createProject();
     editors = {};
@@ -42,6 +42,7 @@ liveSuite("ide-luals actual editor routing", () => {
     }
   });
   afterEach(async () => {
+    if (!fixture) return;
     subscription?.dispose();
     for (const editor of Object.values(editors)) if (!editor.isDestroyed()) editor.destroy();
     for (const editor of lumine.workspace.getTextEditors())

@@ -4,22 +4,22 @@ const { createGithubFetch } = require("./helpers/github-fetch");
 const { LiveLspClient } = require("./helpers/live-lsp-client");
 const { createProject, removeProject } = require("./helpers/project");
 const exercise = require("./helpers/exercise-server");
-const serverPath =
-  process.env.LUALS_PATH || require("./helpers/server-resolver").findOnPath("lua-language-server");
-if (process.env.REQUIRE_LUALS && !serverPath)
-  throw new Error("CI requires a real LuaLS executable");
-const liveSuite = serverPath ? describe : () => {};
+const { findOnPath } = require("./helpers/server-resolver");
 
-liveSuite("ide-luals real LuaLS protocol", () => {
-  let fixture, client, adapter, timeout;
-  beforeAll(() => {
+describe("ide-luals real LuaLS protocol", () => {
+  let serverPath, fixture, client, adapter, timeout;
+  beforeAll(async () => {
     timeout = jasmine.DEFAULT_TIMEOUT_INTERVAL;
     jasmine.DEFAULT_TIMEOUT_INTERVAL = 60000;
+    serverPath = process.env.LUALS_PATH || (await findOnPath("lua-language-server"));
+    if (process.env.REQUIRE_LUALS && !serverPath)
+      throw new Error("CI requires a real LuaLS executable");
   });
   afterAll(() => {
     jasmine.DEFAULT_TIMEOUT_INTERVAL = timeout;
   });
   beforeEach(async () => {
+    if (!serverPath) pending("LuaLS is not available.");
     jasmine.useRealClock();
     fixture = createProject();
     lumine.config.set("ide-luals.serverPath", serverPath);
@@ -33,6 +33,7 @@ liveSuite("ide-luals real LuaLS protocol", () => {
     });
   });
   afterEach(async () => {
+    if (!fixture) return;
     await client.stop();
     lumine.config.unset("ide-luals.serverPath");
     lumine.config.unset("ide-luals.runtimeVersion");
