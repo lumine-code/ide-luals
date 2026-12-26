@@ -1,16 +1,18 @@
-const { resolver, serverContext, installContext } = require("./helpers/server-resolver");
+const { describe, beforeEach, mock, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { resolver, serverContext, installContext } = require("../../spec/helpers/server-resolver");
 const fs = require("node:fs");
 const path = require("node:path");
-const { createProject, removeProject } = require("./helpers/project");
+const { createProject, removeProject } = require("../../spec/helpers/project");
 
 describe("ide-luals adapter and installation", () => {
   let main, server, adapter, fixture, registration;
   beforeEach(async () => {
     const pkg = await lumine.packages.activatePackage("ide-luals");
     main = pkg.mainModule;
-    server = require("../lib/server");
+    server = require("../../lib/server");
     fixture = createProject();
-    registration = { dispose: jasmine.createSpy("dispose provider edge") };
+    registration = { dispose: mock.fn() };
     main.consumeIde({
       registerAdapter(value) {
         adapter = value;
@@ -26,32 +28,33 @@ describe("ide-luals adapter and installation", () => {
   });
 
   it("returns the provider edge and identifies the Lua grammar and managed tool", () => {
-    expect(
+    assert.equal(
       main.consumeIde({
         registerAdapter() {
           return registration;
         },
       }),
-    ).toBe(registration);
-    expect(adapter.grammarScopes).toEqual(["source.lua"]);
-    expect(adapter.languageId).toBe("lua");
-    expect(adapter.sessionScope).toBe("project-root");
-    expect(adapter.installServer).toEqual(jasmine.any(Function));
-    expect(adapter.latestServerVersion).toEqual(jasmine.any(Function));
+      registration,
+    );
+    assert.deepEqual(adapter.grammarScopes, ["source.lua"]);
+    assert.equal(adapter.languageId, "lua");
+    assert.equal(adapter.sessionScope, "project-root");
+    assert.ok(typeof adapter.installServer === "function");
+    assert.ok(typeof adapter.latestServerVersion === "function");
   });
   it("exposes native settings sections and preserves unset runtime defaults", () => {
-    expect(adapter.getSettings().Lua.runtime).toBeUndefined();
-    expect(adapter.getSettings().Lua.hint).toEqual({ enable: true });
-    expect(adapter.getSettings().files.associations).toEqual({
+    assert.equal(adapter.getSettings().Lua.runtime, undefined);
+    assert.deepEqual(adapter.getSettings().Lua.hint, { enable: true });
+    assert.deepEqual(adapter.getSettings().files.associations, {
       "*.rockspec": "lua",
     });
-    expect(adapter.getWorkspaceConfiguration).toBeUndefined();
+    assert.equal(adapter.getWorkspaceConfiguration, undefined);
     lumine.config.set("ide-luals.runtimeVersion", "LuaJIT");
     lumine.config.set("ide-luals.globals", ["application"]);
     lumine.config.set("ide-luals.libraryPaths", [fixture.rootPath]);
-    expect(adapter.getSettings().Lua.runtime).toEqual({ version: "LuaJIT" });
-    expect(adapter.getSettings().Lua.diagnostics.globals).toEqual(["application"]);
-    expect(adapter.getSettings().Lua.workspace.library).toEqual([fixture.rootPath]);
+    assert.deepEqual(adapter.getSettings().Lua.runtime, { version: "LuaJIT" });
+    assert.deepEqual(adapter.getSettings().Lua.diagnostics.globals, ["application"]);
+    assert.deepEqual(adapter.getSettings().Lua.workspace.library, [fixture.rootPath]);
   });
   it("keeps logs and generated metadata outside a user-selected distribution", async () => {
     lumine.config.set("ide-luals.serverPath", process.execPath);
@@ -61,13 +64,13 @@ describe("ide-luals adapter and installation", () => {
         configDirPath: path.join(fixture.rootPath, "config"),
       }),
     );
-    expect(launch.command).toBe(process.execPath);
-    expect(launch.cwd).toBe(fixture.rootPath);
-    expect(launch.transport).toBe("stdio");
+    assert.equal(launch.command, process.execPath);
+    assert.equal(launch.cwd, fixture.rootPath);
+    assert.equal(launch.transport, "stdio");
     for (const argument of launch.args) {
       const directory = argument.slice(argument.indexOf("=") + 1);
-      expect(directory.startsWith(path.join(fixture.rootPath, "config"))).toBe(true);
-      expect(fs.statSync(directory).isDirectory()).toBe(true);
+      assert.equal(directory.startsWith(path.join(fixture.rootPath, "config")), true);
+      assert.equal(fs.statSync(directory).isDirectory(), true);
     }
   });
   it("prefers explicit paths over a managed executable and rejects directories", async () => {
@@ -76,16 +79,17 @@ describe("ide-luals adapter and installation", () => {
       configDirPath: fixture.rootPath,
       managedServer: { binaryPath: "ignored", version: "3.19.1" },
     };
-    expect((await server.resolveServer(serverContext(context), process.execPath)).command).toBe(
+    assert.equal(
+      (await server.resolveServer(serverContext(context), process.execPath)).command,
       process.execPath,
     );
-    await expectAsync(
-      server.resolveServer(serverContext(context), fixture.rootPath),
-    ).toBeRejectedWithError(/must name a file/);
+    await assert.rejects(server.resolveServer(serverContext(context), fixture.rootPath), {
+      message: /must name a file/,
+    });
   });
-  it("reports a missing executable through the shared client", async () => {
-    spyOn(resolver, "select").and.resolveTo(null);
-    const missing = jasmine.createSpy("missing server");
+  it("reports a missing executable through the shared client", async (t) => {
+    t.mock.method(resolver, "select", async () => null);
+    const missing = mock.fn();
     main.consumeIde({
       registerAdapter(value) {
         adapter = value;
@@ -93,11 +97,11 @@ describe("ide-luals adapter and installation", () => {
       },
       reportMissingServer: missing,
     });
-    expect(await adapter.resolveServer(serverContext({ rootPath: fixture.rootPath }))).toBeNull();
-    expect(missing.calls.count()).toBe(1);
-    const [id, details] = missing.calls.mostRecent().args;
-    expect(id).toBe("ide-luals");
-    expect(details.description).toContain("complete distribution");
+    assert.equal(await adapter.resolveServer(serverContext({ rootPath: fixture.rootPath })), null);
+    assert.equal(missing.mock.callCount(), 1);
+    const [id, details] = missing.mock.calls.at(-1).arguments;
+    assert.equal(id, "ide-luals");
+    assert.ok(details.description.includes("complete distribution"));
   });
   it("selects only real release targets and refuses invalid version paths", () => {
     for (const [platform, arch] of [
@@ -108,11 +112,11 @@ describe("ide-luals adapter and installation", () => {
       ["darwin", "x64"],
       ["darwin", "arm64"],
     ])
-      expect(server.assetFor({ platform, arch, version: "3.19.1" })).toContain(
-        `${platform}-${arch}`,
+      assert.ok(
+        server.assetFor({ platform, arch, version: "3.19.1" }).includes(`${platform}-${arch}`),
       );
-    expect(server.assetFor({ platform: "win32", arch: "arm64", version: "3.19.1" })).toBeNull();
-    expect(server.assetFor({ platform: "linux", arch: "x64", version: "../main" })).toBeNull();
+    assert.equal(server.assetFor({ platform: "win32", arch: "arm64", version: "3.19.1" }), null);
+    assert.equal(server.assetFor({ platform: "linux", arch: "x64", version: "../main" }), null);
   });
   it("requires a published digest before downloading a managed release", async () => {
     const asset = server.assetFor({
@@ -125,14 +129,15 @@ describe("ide-luals adapter and installation", () => {
         version: "3.19.1",
         assets: [{ name: asset, url: "unused" }],
       }),
-      downloadFile: jasmine.createSpy("download"),
+      downloadFile: mock.fn(),
     };
-    await expectAsync(
+    await assert.rejects(
       server.installServer(
         installContext({ storagePath: fixture.rootPath, version: "3.19.1", api }),
       ),
-    ).toBeRejectedWithError(/SHA256/);
-    expect(api.downloadFile).not.toHaveBeenCalled();
+      { message: /SHA256/ },
+    );
+    assert.equal(api.downloadFile.mock.callCount(), 0);
   });
   it("rejects an incomplete distribution even when its executable was downloaded", async () => {
     const asset = server.assetFor({
@@ -148,16 +153,16 @@ describe("ide-luals adapter and installation", () => {
       downloadFile: async () => {},
       setServerInstallationStatus() {},
     };
-    await expectAsync(
+    await assert.rejects(
       server.installServer(
         installContext({ storagePath: fixture.rootPath, version: "3.19.1", api }),
       ),
-    ).toBeRejected();
+    );
   });
   it("publishes one manifest-named background tip", () => {
     const tips = main.provideBackgroundTips();
-    expect(tips.packageName).toBe("ide-luals");
-    expect(tips.tips.length).toBe(1);
-    expect(tips.tips[0]).toContain(".luarc.json");
+    assert.equal(tips.packageName, "ide-luals");
+    assert.equal(tips.tips.length, 1);
+    assert.ok(tips.tips[0].includes(".luarc.json"));
   });
 });
