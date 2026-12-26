@@ -54,6 +54,10 @@ Keys in `.luarc.json` omit the `Lua.` prefix. See the [upstream configuration re
 - `ide`: consumed to register LuaLS and route its language features.
 - `background-tips.provider`: provided to explain project configuration and annotations.
 
+## Testing
+
+The managed installation test downloads and installs the LuaLS archive in a temporary directory. Set `LUMINE_TEST_MANAGED_INSTALL=1` when running `npm test` locally to include it. The integration workflow enables this test with `REQUIRE_LUALS`.
+
 ## Contributing
 
 Got ideas to make this package better, found a bug, or want to help add new features? Just drop your thoughts on GitHub. Any feedback is welcome!

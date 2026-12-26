@@ -146,7 +146,14 @@ describe("ide-luals real LuaLS protocol", () => {
   );
   it(
     "installs the checksum-verified full distribution through the hub and runs its managed copy",
-    { timeout: 60000 },
+    {
+      timeout: 60000,
+      skip:
+        !process.env.CI &&
+        !process.env.REQUIRE_LUALS &&
+        process.env.LUMINE_TEST_MANAGED_INSTALL !== "1" &&
+        "Set LUMINE_TEST_MANAGED_INSTALL=1 to download and install the LuaLS archive.",
+    },
     async (t) => {
       if (!serverPath) return t.skip("LuaLS is not available.");
       const packagePath = (await lumine.packages.loadPackage("ide")).path;
