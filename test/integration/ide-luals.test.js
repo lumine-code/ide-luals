@@ -39,8 +39,8 @@ describe("ide-luals adapter and installation", () => {
     assert.deepEqual(adapter.grammarScopes, ["source.lua"]);
     assert.equal(adapter.languageId, "lua");
     assert.equal(adapter.sessionScope, "project-root");
-    assert.ok(typeof adapter.installServer === "function");
-    assert.ok(typeof adapter.latestServerVersion === "function");
+    assert.equal(typeof adapter.installServer, "function");
+    assert.equal(typeof adapter.latestServerVersion, "function");
   });
   it("exposes native settings sections and preserves unset runtime defaults", () => {
     assert.equal(adapter.getSettings().Lua.runtime, undefined);
